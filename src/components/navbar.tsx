@@ -42,7 +42,7 @@ export default function Navbar() {
   ];
 
   return (
-    <header className="bg-background lg:sticky lg:top-0 lg:z-50">
+    <header className="relative bg-background">
       <div className="border-b border-border">
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex items-center justify-between h-16 gap-2">
