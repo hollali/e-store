@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { authClient } from "@/lib/auth/client";
-import { Star, MessageSquare, ChevronDown, ChevronUp } from "lucide-react";
+import { Star, MessageSquare, ChevronDown, ChevronUp, BadgeCheck } from "lucide-react";
 import StarRating from "./StarRating";
 import { Button } from "./ui/button";
 
@@ -14,6 +14,7 @@ interface Review {
   rating: number;
   title: string | null;
   body: string | null;
+  verified?: boolean | null;
   createdAt: string;
 }
 
@@ -169,6 +170,12 @@ export default function ReviewSection({ productId }: { productId: string }) {
               <div className="mb-1 flex flex-wrap items-center gap-2">
                 <StarRating rating={review.rating} size="sm" />
                 <span className="text-sm font-semibold text-foreground">{review.userName}</span>
+                {review.verified && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                    <BadgeCheck className="h-3 w-3" aria-hidden="true" />
+                    Verified purchase
+                  </span>
+                )}
                 <span className="text-xs text-muted-foreground">
                   {new Date(review.createdAt).toLocaleDateString()}
                 </span>

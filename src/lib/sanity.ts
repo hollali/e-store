@@ -14,3 +14,7 @@ const builder = imageUrlBuilder(client)
 export function urlFor(source : any){
     return builder.image(source);
 }
+
+export const writeClient = process.env.SANITY_WRITE_TOKEN
+    ? client.withConfig({ token: process.env.SANITY_WRITE_TOKEN, useCdn: false })
+    : null;

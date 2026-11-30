@@ -1,4 +1,4 @@
-import { pgTable, text, integer, decimal, timestamp, index, uniqueIndex, check } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, decimal, timestamp, index, uniqueIndex, check, boolean } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const cartItems = pgTable("cart_items", {
@@ -40,6 +40,7 @@ export const reviews = pgTable("reviews", {
   rating: integer("rating").notNull(),
   title: text("title"),
   body: text("body"),
+  verified: boolean("verified").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [
   index("reviews_product_idx").on(t.productId),
@@ -59,10 +60,31 @@ export const orders = pgTable("orders", {
   customerName: text("customer_name"),
   phone: text("phone"),
   shippingAddress: text("shipping_address"),
+  trackingNumber: text("tracking_number"),
+  couponCode: text("coupon_code"),
+  discount: decimal("discount", { precision: 10, scale: 2 }).default("0").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [
   index("orders_user_idx").on(t.userId),
   index("orders_created_idx").on(t.createdAt),
+]);
+
+export const coupons = pgTable("coupons", {
+  id: text("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  type: text("type").notNull(),
+  value: decimal("value", { precision: 10, scale: 2 }).notNull(),
+  minOrder: decimal("min_order", { precision: 10, scale: 2 }).default("0").notNull(),
+  maxUses: integer("max_uses"),
+  usedCount: integer("used_count").default(0).notNull(),
+  expiresAt: timestamp("expires_at"),
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [
+  uniqueIndex("coupons_code_uq").on(t.code),
+  check("coupons_type_chk", sql`${t.type} IN ('percent', 'fixed')`),
+  check("coupons_value_chk", sql`${t.value} >= 0`),
 ]);
 
 export const profiles = pgTable("profiles", {

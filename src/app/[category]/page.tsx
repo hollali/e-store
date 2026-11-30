@@ -22,7 +22,8 @@ async function getData(category: string, page: number) {
           name,
           "slug": slug.current,
           "categoryName": category->name,
-          price_id
+          price_id,
+          variants[]{size,stock}
         }`,
         { start, end, category },
       ),

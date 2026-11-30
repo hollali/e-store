@@ -20,8 +20,9 @@ const accountLinks: FooterLink[] = [
 ];
 
 const supportLinks: FooterLink[] = [
-  { name: "Shipping & Delivery", href: "/all" },
-  { name: "Returns & Exchanges", href: "/all" },
+  { name: "Shipping & Delivery", href: "/delivery" },
+  { name: "Returns & Exchanges", href: "/returns" },
+  { name: "Contact Us", href: "/contact" },
   { name: "All Products", href: "/all" },
 ];
 
@@ -125,6 +126,12 @@ const Footer = () => {
                 of African fashion. Our collections blend contemporary trends with
                 timeless elegance, bringing you the finest in African design.
               </p>
+              <Link
+                href="/about"
+                className="mt-3 inline-block text-sm font-medium text-primary transition-colors hover:underline"
+              >
+                Read our story
+              </Link>
               <div className="mt-6">
                 <FooterLinks title="Support" links={supportLinks} />
               </div>

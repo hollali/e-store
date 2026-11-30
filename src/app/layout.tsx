@@ -6,6 +6,7 @@ import Navbar from "@/components/navbar";
 import Footer from "@/components/footer";
 import AppProviders from "@/components/provider";
 import ShoppingCartModal from "@/components/shoppingCartModal";
+import { SITE_URL } from "@/lib/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const playfair = Playfair_Display({
@@ -16,8 +17,10 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "AfricVogue",
   description: "Discover the latest trends and timeless styles at AfricVogue",
+  alternates: { canonical: "/" },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -33,9 +36,16 @@ export const metadata: Metadata = {
   openGraph: {
     title: "AfricVogue",
     description: "Discover the latest trends and timeless styles at AfricVogue",
-    url: "https://www.africvogue.com",
+    url: SITE_URL,
     siteName: "AfricVogue",
-    images: [{ url: "https://www.africvogue.com/og-image.png" }],
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "AfricVogue — The African edit",
+      },
+    ],
     locale: "en_GH",
     type: "website",
   },
@@ -43,6 +53,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "AfricVogue",
     description: "Discover the latest trends and timeless styles at AfricVogue",
+    images: ["/og-image.png"],
   },
 };
 

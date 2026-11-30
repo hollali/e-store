@@ -13,10 +13,19 @@ export interface CartItem {
   quantity: number;
 }
 
+export interface AppliedCoupon {
+  code: string;
+  discount: number;
+}
+
 interface CartContextType {
   cartDetails: Record<string, CartItem>;
   cartCount: number;
   totalPrice: number;
+  coupon: AppliedCoupon | null;
+  discountedTotal: number;
+  applyCoupon: (code: string) => Promise<{ error?: string }>;
+  clearCoupon: () => void;
   shouldDisplayCart: boolean;
   handleCartClick: () => void;
   addItem: (item: Omit<CartItem, "quantity"> & { quantity?: number }) => void;
@@ -30,6 +39,30 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | null>(null);
 
 const CART_KEY = "africvogue_cart";
+const COUPON_KEY = "africvogue_coupon";
+
+function loadCoupon(): AppliedCoupon | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(COUPON_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.code !== "string" || !Number.isFinite(Number(parsed?.discount))) return null;
+    return { code: parsed.code, discount: Number(parsed.discount) };
+  } catch {
+    return null;
+  }
+}
+
+function saveCoupon(coupon: AppliedCoupon | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (coupon) localStorage.setItem(COUPON_KEY, JSON.stringify(coupon));
+    else localStorage.removeItem(COUPON_KEY);
+  } catch {
+    return;
+  }
+}
 
 function loadLocalCart(): Record<string, CartItem> {
   if (typeof window === "undefined") return {};
@@ -55,6 +88,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const isSignedIn = !!session?.user;
   const isLoaded = !isPending;
   const [cartDetails, setCartDetails] = useState<Record<string, CartItem>>({});
+  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [shouldDisplayCart, setShouldDisplayCart] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [initialized, setInitialized] = useState(false);
@@ -64,6 +98,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (!isLoaded) return;
 
     async function load() {
+      setCoupon(loadCoupon());
       if (isSignedIn) {
         try {
           const res = await fetch("/api/cart");
@@ -118,6 +153,49 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const cartCount = Object.values(cartDetails).reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = Object.values(cartDetails).reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const discountedTotal = Math.max(0, totalPrice - (coupon?.discount || 0));
+
+  const applyCoupon = useCallback(
+    async (code: string) => {
+      try {
+        const res = await fetch("/api/coupons/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, subtotal: totalPrice }),
+        });
+        const data = await res.json();
+        if (!res.ok) return { error: data?.error || "Invalid coupon" };
+        const next = { code: String(data.code), discount: Number(data.discount) };
+        setCoupon(next);
+        saveCoupon(next);
+        return {};
+      } catch {
+        return { error: "Could not check that code" };
+      }
+    },
+    [totalPrice],
+  );
+
+  const clearCoupon = useCallback(() => {
+    setCoupon(null);
+    saveCoupon(null);
+  }, []);
+
+  useEffect(() => {
+    if (!initialized || !coupon) return;
+    fetch("/api/coupons/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: coupon.code, subtotal: totalPrice }),
+    })
+      .then((res) => {
+        if (!res.ok) {
+          setCoupon(null);
+          saveCoupon(null);
+        }
+      })
+      .catch(() => undefined);
+  }, [initialized, coupon, totalPrice]);
 
   const handleCartClick = useCallback(() => setShouldDisplayCart((prev) => !prev), []);
 
@@ -206,6 +284,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
         cartDetails,
         cartCount,
         totalPrice,
+        coupon,
+        discountedTotal,
+        applyCoupon,
+        clearCoupon,
         shouldDisplayCart,
         handleCartClick,
         addItem,

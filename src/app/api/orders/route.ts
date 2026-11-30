@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
-import { orders } from "@/lib/schema";
-import { eq, desc } from "drizzle-orm";
+import { orders, coupons } from "@/lib/schema";
+import { eq, desc, sql } from "drizzle-orm";
+import { client, writeClient } from "@/lib/sanity";
+import { validateCoupon } from "@/lib/coupons";
 
 function generateId() {
   return crypto.randomUUID();
@@ -18,6 +20,69 @@ async function safeJson(req: Request) {
 
 function isValidEmail(email: unknown): boolean {
   return typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+}
+
+const SIZE_SUFFIX = /-(XS|S|M|L|XL)$/;
+const SIZES = ["XS", "S", "M", "L", "XL"];
+
+type CatalogEntry = {
+  price: number;
+  docId: string;
+  variants: { size: string; stock: number }[];
+};
+
+async function getCatalog(ids: string[]): Promise<Map<string, CatalogEntry>> {
+  const candidates = new Set<string>();
+  for (const id of ids) {
+    candidates.add(id);
+    const base = id.replace(SIZE_SUFFIX, "");
+    if (base !== id) candidates.add(base);
+  }
+  const keys = Array.from(candidates).filter((id) => id.length > 0 && id.length <= 200).slice(0, 100);
+  if (keys.length === 0) return new Map();
+
+  const products = await client.withConfig({ useCdn: false }).fetch(
+    `*[_type == "product" && (_id in $ids || price_id in $ids || slug.current in $ids)]{_id, "slug": slug.current, price_id, price, variants[]{size,stock}}`,
+    { ids: keys },
+  );
+
+  const catalog = new Map<string, CatalogEntry>();
+  for (const product of products) {
+    const price = Number(product?.price);
+    if (!Number.isFinite(price) || price <= 0) continue;
+    const variants = Array.isArray(product.variants)
+      ? product.variants
+          .filter((variant: any) => typeof variant?.size === "string" && Number.isFinite(Number(variant?.stock)))
+          .map((variant: any) => ({ size: String(variant.size), stock: Number(variant.stock) }))
+      : [];
+    const entry: CatalogEntry = { price, docId: String(product._id), variants };
+    const productKeys = [product._id, product.price_id, product.slug].filter(
+      (key): key is string => typeof key === "string" && key.length > 0,
+    );
+    for (const key of productKeys) {
+      catalog.set(key, entry);
+      for (const size of SIZES) catalog.set(`${key}-${size}`, entry);
+      for (const variant of variants) catalog.set(`${key}-${variant.size}`, entry);
+    }
+  }
+  return catalog;
+}
+
+function resolveSize(id: string, entry: CatalogEntry): string | null {
+  const match = id.match(SIZE_SUFFIX);
+  if (match) return match[1];
+  if (entry.variants.length === 1) return entry.variants[0].size;
+  return null;
+}
+
+async function decrementStock(entry: CatalogEntry, size: string | null, quantity: number) {
+  if (!writeClient || entry.variants.length === 0 || !size) return;
+  const index = entry.variants.findIndex((variant) => variant.size === size);
+  if (index < 0) return;
+  await writeClient
+    .patch(entry.docId)
+    .dec({ [`variants[${index}].stock`]: quantity })
+    .commit();
 }
 
 async function verifyPaystackPayment(reference: string, expectedAmountPesewas: number): Promise<{ ok: boolean; error?: string; customerEmail?: string | null }> {
@@ -114,10 +179,58 @@ export async function POST(req: Request) {
     }
     recomputed += price * qty;
   }
-  // Client total must match sum of line items (prevents total tampering)
-  if (Math.abs(recomputed - totalNum) > 0.01) {
-    return NextResponse.json({ error: "Total does not match items" }, { status: 400 });
+  let discount = 0;
+  let appliedCouponId: string | null = null;
+  let normalizedCouponCode: string | null = null;
+  if (body?.couponCode !== undefined && body?.couponCode !== null && body?.couponCode !== "") {
+    const result = await validateCoupon(db, body.couponCode, recomputed);
+    if ("error" in result) {
+      return NextResponse.json(result, { status: 400 });
+    }
+    discount = result.discount;
+    appliedCouponId = result.couponId;
+    normalizedCouponCode = result.code;
   }
+  const finalTotal = Math.round((recomputed - discount) * 100) / 100;
+  if (Math.abs(finalTotal - totalNum) > 0.01) {
+    return NextResponse.json({ error: "Total does not match items and discount" }, { status: 400 });
+  }
+
+  let catalog: Map<string, CatalogEntry>;
+  try {
+    catalog = await getCatalog(items.map((item: any) => item.id));
+  } catch {
+    return NextResponse.json({ error: "Could not validate product prices" }, { status: 503 });
+  }
+  const stockUpdates: { entry: CatalogEntry; size: string | null; quantity: number }[] = [];
+  for (const item of items) {
+    const entry = catalog.get(item.id);
+    if (!entry) {
+      return NextResponse.json({ error: "Order contains an unknown product" }, { status: 400 });
+    }
+    if (Math.abs(entry.price - Number(item.price)) > 0.01) {
+      return NextResponse.json(
+        { error: "A product price has changed. Please refresh your cart and try again." },
+        { status: 409 },
+      );
+    }
+    if (entry.variants.length > 0) {
+      const size = resolveSize(item.id, entry);
+      const variant = size ? entry.variants.find((option) => option.size === size) : undefined;
+      if (!variant) {
+        return NextResponse.json({ error: "Please choose an available size" }, { status: 409 });
+      }
+      const available = Number(variant.stock);
+      if (available < Number(item.quantity)) {
+        return NextResponse.json(
+          { error: `Only ${available} left in ${variant.size}. Please update your cart.` },
+          { status: 409 },
+        );
+      }
+      stockUpdates.push({ entry, size, quantity: Number(item.quantity) });
+    }
+  }
+
   if (bodyEmail !== undefined && bodyEmail !== null && bodyEmail !== sessionEmail) {
     return NextResponse.json({ error: "Email mismatch" }, { status: 400 });
   }
@@ -131,7 +244,7 @@ export async function POST(req: Request) {
   const safePhone = typeof phone === "string" ? phone.trim().slice(0, 40) : null;
   const safeShippingAddress = typeof shippingAddress === "string" ? shippingAddress.trim().slice(0, 500) : null;
 
-  const verification = await verifyPaystackPayment(orderRef, Math.round(totalNum * 100));
+  const verification = await verifyPaystackPayment(orderRef, Math.round(finalTotal * 100));
   if (!verification.ok) {
     return NextResponse.json({ error: verification.error ?? "Payment verification failed" }, { status: 402 });
   }
@@ -147,7 +260,9 @@ export async function POST(req: Request) {
         userId,
         orderRef,
         status: "paid",
-        total: String(totalNum),
+        total: String(finalTotal),
+        discount: String(discount),
+        couponCode: normalizedCouponCode,
         items: JSON.stringify(items),
         email,
         customerName: safeCustomerName,
@@ -155,6 +270,17 @@ export async function POST(req: Request) {
         shippingAddress: safeShippingAddress,
       })
       .returning();
+    if (appliedCouponId) {
+      await db
+        .update(coupons)
+        .set({ usedCount: sql`${coupons.usedCount} + 1` })
+        .where(eq(coupons.id, appliedCouponId));
+    }
+    await Promise.all(
+      stockUpdates.map((update) =>
+        decrementStock(update.entry, update.size, update.quantity).catch(() => undefined),
+      ),
+    );
     return NextResponse.json(created[0], { status: 201 });
   } catch (e: any) {
     // Unique violation on orderRef -> idempotency: already recorded

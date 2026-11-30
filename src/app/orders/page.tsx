@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Package } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
 import { formatGHS } from "@/lib/utils";
+import { statusLabel, statusStyles } from "@/lib/orderStatus";
 import {
   Card,
   CardContent,
@@ -100,14 +101,6 @@ export default function OrdersPage() {
               } catch {
                 items = [];
               }
-              const status = (order.status || "paid").toLowerCase();
-              const statusLabel = order.status?.trim() || "Paid";
-              const statusStyles =
-                status === "paid" || status === "completed" || status === "delivered"
-                  ? "bg-green-100 text-green-800"
-                  : status === "pending" || status === "processing"
-                    ? "bg-yellow-100 text-yellow-800"
-                    : "bg-muted text-muted-foreground";
               return (
                 <Card key={order.id} className="overflow-hidden">
                   <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border p-6">
@@ -123,8 +116,8 @@ export default function OrdersPage() {
                         })}
                       </p>
                     </div>
-                    <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${statusStyles}`}>
-                      {statusLabel}
+                    <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${statusStyles(order.status)}`}>
+                      {statusLabel(order.status)}
                     </span>
                   </CardHeader>
                   <CardContent className="p-6">
@@ -141,8 +134,13 @@ export default function OrdersPage() {
                       ))}
                     </ul>
                   </CardContent>
-                  <CardFooter className="justify-between border-t border-border px-6 py-4">
-                    <span className="eyebrow">Total</span>
+                  <CardFooter className="flex-wrap justify-between gap-3 border-t border-border px-6 py-4">
+                    <Link
+                      href={`/orders/${encodeURIComponent(order.orderRef)}`}
+                      className="text-sm font-medium text-primary hover:underline"
+                    >
+                      View details
+                    </Link>
                     <span className="font-serif text-xl font-semibold text-primary">
                       {formatGHS(Number(order.total))}
                     </span>

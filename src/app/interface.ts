@@ -1,3 +1,8 @@
+export interface ProductVariant {
+    size: string;
+    stock: number;
+}
+
 export interface simplifiedProduct {
     _id: string;
     imageUrl: string;
@@ -8,6 +13,7 @@ export interface simplifiedProduct {
     price_id?: string;
     rating?: number;
     reviewCount?: number;
+    variants?: ProductVariant[];
 }
 
 export interface fullProduct {
@@ -19,6 +25,7 @@ export interface fullProduct {
     name: string;
     description: string;
     price_id:string;
+    variants?: ProductVariant[];
 }
 
 export interface Review {
@@ -27,7 +34,8 @@ export interface Review {
     userName: string;
     productId: string;
     rating: number;
-    title: string | null;
-    body: string | null;
-    createdAt: string;
+  title: string | null;
+  body: string | null;
+  verified?: boolean | null;
+  createdAt: string;
 }

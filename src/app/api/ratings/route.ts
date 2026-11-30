@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
-import { reviews } from "@/lib/schema";
+import { reviews, orders } from "@/lib/schema";
 import { eq, and, desc } from "drizzle-orm";
 
 function generateId() {
@@ -17,6 +17,35 @@ function isRateLimited(key: string): boolean {
   hits.push(now);
   buckets.set(key, hits);
   return hits.length > 5;
+}
+
+async function hasPurchased(
+  db: Awaited<ReturnType<typeof getDb>>,
+  userId: string,
+  productId: string,
+): Promise<boolean> {
+  if (!db) return false;
+  const rows: { items: string }[] = await db
+    .select({ items: orders.items })
+    .from(orders)
+    .where(eq(orders.userId, userId))
+    .limit(100);
+
+  return rows.some((row) => {
+    try {
+      const items = JSON.parse(row.items);
+      if (!Array.isArray(items)) return false;
+      return items.some((item: any) => {
+        if (!item || typeof item.id !== "string") return false;
+        return (
+          item.id === productId ||
+          item.id.replace(/-(XS|S|M|L|XL)$/, "") === productId
+        );
+      });
+    } catch {
+      return false;
+    }
+  });
 }
 
 export async function GET(req: Request) {
@@ -98,6 +127,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "You have already reviewed this product" }, { status: 409 });
   }
 
+  const verified = await hasPurchased(db, userId, productId);
+
   try {
     const created = await db
       .insert(reviews)
@@ -109,6 +140,7 @@ export async function POST(req: Request) {
         rating: ratingNum,
         title: typeof title === "string" ? title.trim().slice(0, 120) || null : null,
         body: String(reviewBody).trim().slice(0, 2000),
+        verified,
       })
       .returning();
 

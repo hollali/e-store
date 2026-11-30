@@ -20,7 +20,8 @@ async function getData(page: number) {
           "slug": slug.current,
           "categoryName": category->name,
           "imageUrl": images[0].asset->url,
-          price_id
+          price_id,
+          variants[]{size,stock}
         }`,
         { start, end },
       ),

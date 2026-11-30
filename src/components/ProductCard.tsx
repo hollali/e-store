@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { formatGHS, getCartItemId, getProductId } from "@/lib/utils";
+import { availableVariants, isLowStock, isSoldOut } from "@/lib/inventory";
 import StarRating from "./StarRating";
 import WishlistButton from "./WishlistButton";
 
@@ -19,6 +20,7 @@ export interface ProductCardData {
   name: string;
   rating?: number;
   reviewCount?: number;
+  variants?: { size: string; stock: number }[];
 }
 
 interface ProductCardProps {
@@ -37,13 +39,18 @@ export default function ProductCard({
   const { addItem, handleCartClick } = useCart();
   const productId = getProductId(product);
   const href = `/product/${product.slug || productId}`;
+  const soldOut = isSoldOut(product.variants);
+  const lowStock = !soldOut && isLowStock(product.variants);
+  const firstAvailable = availableVariants(product.variants)[0];
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (soldOut) return;
+    const size = firstAvailable?.size ?? null;
     addItem({
-      id: getCartItemId(productId),
-      name: product.name,
+      id: getCartItemId(productId, size),
+      name: size ? `${product.name} (${size})` : product.name,
       price: product.price,
       currency: "GHS",
       image: product.imageUrl,
@@ -92,7 +99,16 @@ export default function ProductCard({
             />
           )}
         </div>
-        {variant === "default" && (
+        {(soldOut || lowStock) && (
+          <span
+            className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${
+              soldOut ? "bg-foreground/85 text-background" : "bg-amber-100 text-amber-800"
+            }`}
+          >
+            {soldOut ? "Sold out" : "Low stock"}
+          </span>
+        )}
+        {variant === "default" && !soldOut && (
           <button
             type="button"
             onClick={handleQuickAdd}

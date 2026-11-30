@@ -51,9 +51,13 @@ export default function PaymentCarousel() {
     const el = scrollerRef.current;
     if (!el) return;
 
+    let step = 0;
     let oneSet = 0;
     const measure = () => {
-      oneSet = el.scrollWidth / 3;
+      const cards = el.querySelectorAll<HTMLElement>("[data-carousel-card]");
+      if (cards.length < 2) return;
+      step = cards[1].offsetLeft - cards[0].offsetLeft;
+      oneSet = step * methods.length;
       el.scrollLeft = oneSet;
     };
     measure();
@@ -62,13 +66,11 @@ export default function PaymentCarousel() {
     observer.observe(el);
 
     const interval = setInterval(() => {
-      if (!oneSet) return;
-      const step = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 120;
-      const gap = 12;
-      if (el.scrollLeft >= oneSet * 2 - step) {
-        el.scrollLeft = oneSet;
+      if (!step || !oneSet) return;
+      if (el.scrollLeft >= oneSet * 2 - 1) {
+        el.scrollTo({ left: el.scrollLeft - oneSet, behavior: "auto" });
       }
-      el.scrollBy({ left: step + gap, behavior: "smooth" });
+      el.scrollBy({ left: step, behavior: "smooth" });
     }, 2500);
 
     return () => {
@@ -81,13 +83,14 @@ export default function PaymentCarousel() {
     <div className="mt-4 overflow-hidden" aria-label="Accepted payment methods">
       <div
         ref={scrollerRef}
-        className="flex gap-3 overflow-x-auto scroll-smooth pb-1 [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-1 [&::-webkit-scrollbar]:hidden"
         style={{ scrollbarWidth: "none" }}
       >
         {items.map((m, i) => (
           <div
+            data-carousel-card
             key={`${m.name}-${i}`}
-            className={`flex h-14 w-28 shrink-0 items-center justify-center rounded-xl border shadow-sm ${m.className}`}
+            className={`flex h-14 w-[calc((100%-1.5rem)/3)] snap-start shrink-0 items-center justify-center rounded-xl border shadow-sm ${m.className}`}
           >
             {m.content}
           </div>

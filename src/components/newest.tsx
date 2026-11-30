@@ -14,7 +14,8 @@ async function getData() {
       "slug": slug.current,
       "categoryName": category->name,
       "imageUrl": images[0].asset->url,
-      price_id
+      price_id,
+      variants[]{size,stock}
     }`;
     const products = await client.fetch(query);
 

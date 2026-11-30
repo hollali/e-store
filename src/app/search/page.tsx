@@ -26,7 +26,8 @@ async function getData(query: string, page: number) {
           "slug": slug.current,
           "categoryName": category->name,
           "imageUrl": images[0].asset->url,
-          price_id
+          price_id,
+          variants[]{size,stock}
         }`,
         { start, end, pattern },
       ),
@@ -59,7 +60,8 @@ async function getData(query: string, page: number) {
             "slug": slug.current,
             "categoryName": category->name,
             "imageUrl": images[0].asset->url,
-            price_id
+            price_id,
+            variants[]{size,stock}
           }`,
           { pattern },
         );
@@ -72,7 +74,8 @@ async function getData(query: string, page: number) {
               "slug": slug.current,
               "categoryName": category->name,
               "imageUrl": images[0].asset->url,
-              price_id
+              price_id,
+              variants[]{size,stock}
             }`,
           );
         }

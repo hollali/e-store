@@ -1,7 +1,8 @@
 import { client } from "@/lib/sanity";
+import { SITE_URL } from "@/lib/site";
 
 export default async function sitemap() {
-  const baseUrl = "https://www.africvogue.com";
+  const baseUrl = SITE_URL;
 
   let productUrls: { url: string; lastModified: Date; changeFrequency: "weekly"; priority: number }[] = [];
   try {
@@ -23,6 +24,10 @@ export default async function sitemap() {
     { url: `${baseUrl}/Men`, lastModified: new Date(), changeFrequency: "weekly" as const, priority: 0.7 },
     { url: `${baseUrl}/Women`, lastModified: new Date(), changeFrequency: "weekly" as const, priority: 0.7 },
     { url: `${baseUrl}/Accessories`, lastModified: new Date(), changeFrequency: "weekly" as const, priority: 0.7 },
+    { url: `${baseUrl}/about`, lastModified: new Date(), changeFrequency: "monthly" as const, priority: 0.5 },
+    { url: `${baseUrl}/delivery`, lastModified: new Date(), changeFrequency: "monthly" as const, priority: 0.5 },
+    { url: `${baseUrl}/returns`, lastModified: new Date(), changeFrequency: "monthly" as const, priority: 0.5 },
+    { url: `${baseUrl}/contact`, lastModified: new Date(), changeFrequency: "monthly" as const, priority: 0.5 },
     ...productUrls,
   ];
 }

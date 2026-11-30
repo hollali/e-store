@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PaystackConsumer } from "react-paystack";
 import Image from "next/image";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
@@ -26,6 +27,10 @@ export default function ShoppingCartModal() {
     incrementItem,
     decrementItem,
     totalPrice,
+    discountedTotal,
+    coupon,
+    applyCoupon,
+    clearCoupon,
     clearCart,
   } = useCart();
   const { data: session } = authClient.useSession();
@@ -34,6 +39,9 @@ export default function ShoppingCartModal() {
   const router = useRouter();
   const [isPaying, setIsPaying] = useState(false);
   const [payError, setPayError] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [couponError, setCouponError] = useState("");
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
 
   const entries = Object.values(cartDetails ?? {});
   const isEmpty = cartCount === 0;
@@ -42,7 +50,7 @@ export default function ShoppingCartModal() {
   const paystackConfig = {
     reference: `av-${Date.now()}-${cartCount}`,
     email: (user as any)?.email ?? "",
-    amount: Math.round(totalPrice * 100),
+    amount: Math.round(discountedTotal * 100),
     currency: "GHS",
     publicKey: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY as string,
     metadata: {
@@ -74,6 +82,7 @@ export default function ShoppingCartModal() {
             total: totalPrice,
             items,
             email: paystackConfig.email,
+            couponCode: coupon?.code,
           }),
         });
       } catch {
@@ -203,12 +212,71 @@ export default function ShoppingCartModal() {
 
         {!isEmpty && (
           <div className="border-t border-border bg-background px-6 py-5">
-            <div className="flex items-center justify-between font-serif text-lg font-semibold text-foreground">
+            <div className="space-y-2">
+              <label htmlFor="coupon-code" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Have a discount code?
+              </label>
+              {coupon ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
+                  <span className="text-sm font-medium text-primary">{coupon.code} applied</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearCoupon();
+                      setCouponInput("");
+                      setCouponError("");
+                    }}
+                    className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setCouponError("");
+                    setApplyingCoupon(true);
+                    const result = await applyCoupon(couponInput);
+                    if (result.error) setCouponError(result.error);
+                    setApplyingCoupon(false);
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    id="coupon-code"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value)}
+                    placeholder="Enter code"
+                    className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-sm uppercase outline-none focus:ring-2 focus:ring-primary"
+                  />
+                  <Button type="submit" variant="outline" disabled={applyingCoupon || !couponInput.trim()}>
+                    {applyingCoupon ? "Checking…" : "Apply"}
+                  </Button>
+                </form>
+              )}
+              {couponError && <p role="alert" className="text-xs text-destructive">{couponError}</p>}
+            </div>
+
+            <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
               <span>Subtotal</span>
               <span>{formatGHS(totalPrice)}</span>
             </div>
+            {coupon && (
+              <div className="flex items-center justify-between text-sm font-medium text-primary">
+                <span>Discount ({coupon.code})</span>
+                <span>-{formatGHS(coupon.discount)}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between font-serif text-lg font-semibold text-foreground">
+              <span>Total</span>
+              <span>{formatGHS(discountedTotal)}</span>
+            </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Shipping and taxes calculated at checkout.
+              Delivery is arranged by WhatsApp after checkout.{" "}
+              <Link href="/delivery" className="font-medium text-primary hover:underline">
+                Learn more
+              </Link>
             </p>
 
             {!isSignedIn && (
@@ -269,7 +337,7 @@ export default function ShoppingCartModal() {
                       }}
                       className="h-12 w-full rounded-full bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {isPaying ? "Processing…" : `Checkout • ${formatGHS(totalPrice)}`}
+                      {isPaying ? "Processing…" : `Checkout • ${formatGHS(discountedTotal)}`}
                     </button>
                   )}
                 </PaystackConsumer>

@@ -11,6 +11,10 @@ import Link from 'next/link';
 import { getProductRating } from '@/lib/ratings';
 import { formatGHS } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
+import { SITE_URL } from '@/lib/site';
+import { isSoldOut, isLowStock } from '@/lib/inventory';
+import ProductCard from '@/components/ProductCard';
+import RecentlyViewed, { TrackProductView } from '@/components/RecentlyViewed';
 import {
   Accordion,
   AccordionContent,
@@ -28,7 +32,8 @@ async function getData(slug: string) {
             description,
             "slug": slug.current,
             "categoryName": category->name,
-            price_id
+            price_id,
+            variants[]{size,stock}
         }`;
 
         const data = await client.fetch(query, { slug });
@@ -47,6 +52,27 @@ async function getData(slug: string) {
     }
 }
 
+async function getRelated(slug: string, categoryName?: string) {
+    try {
+        const filter = categoryName
+            ? `*[_type == "product" && slug.current != $slug && category->name == $categoryName]`
+            : `*[_type == "product" && slug.current != $slug]`;
+        const query = `${filter} | order(_createdAt desc)[0...4]{
+            _id,
+            price,
+            name,
+            "slug": slug.current,
+            "categoryName": category->name,
+            "imageUrl": images[0].asset->url,
+            price_id,
+            variants[]{size,stock}
+        }`;
+        return await client.fetch(query, { slug, categoryName });
+    } catch {
+        return [];
+    }
+}
+
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: { slug: string } }) {
@@ -58,6 +84,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     return {
         title: `${data.name} - AfricVogue`,
         description: data.description,
+        alternates: { canonical: `/product/${params.slug}` },
         openGraph: {
             title: `${data.name} - AfricVogue`,
             description: data.description,
@@ -77,6 +104,7 @@ export default async function ProductPage({
     const images = Array.isArray(data.images) ? data.images.filter(Boolean) : [];
     const primaryImage = images[0];
     const productKey = data.price_id || data._id;
+    const related = await getRelated(params.slug, data.categoryName);
 
     const jsonLd = {
         '@context': 'https://schema.org',
@@ -92,12 +120,49 @@ export default async function ProductPage({
         },
     };
 
+    const breadcrumbLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL },
+            ...(data.categoryName
+                ? [{
+                    '@type': 'ListItem',
+                    position: 2,
+                    name: data.categoryName,
+                    item: `${SITE_URL}/${data.categoryName}`,
+                }]
+                : []),
+            {
+                '@type': 'ListItem',
+                position: data.categoryName ? 3 : 2,
+                name: data.name,
+                item: `${SITE_URL}/product/${params.slug}`,
+            },
+        ],
+    };
+
     return (
         <div className="min-h-screen bg-background">
+            <TrackProductView
+                product={{
+                    id: productKey,
+                    name: data.name,
+                    price: data.price,
+                    imageUrl: primaryImage ? urlFor(primaryImage).url() : "/maleitem.png",
+                    slug: data.slug || params.slug,
+                }}
+            />
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{
                     __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+                }}
+            />
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{
+                    __html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c"),
                 }}
             />
             <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -133,6 +198,16 @@ export default async function ProductPage({
                                         {data.reviewCount} {data.reviewCount === 1 ? "review" : "reviews"}
                                     </span>
                                 )}
+                                {isSoldOut(data.variants) && (
+                                    <span className="inline-flex rounded-full bg-muted px-3 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                        Sold out
+                                    </span>
+                                )}
+                                {!isSoldOut(data.variants) && isLowStock(data.variants) && (
+                                    <span className="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-800">
+                                        Low stock
+                                    </span>
+                                )}
                             </div>
 
                             <h1 className="font-serif text-4xl font-semibold leading-tight tracking-tight text-foreground sm:text-5xl">
@@ -151,7 +226,7 @@ export default async function ProductPage({
                                     {formatGHS(data.price)}
                                 </p>
                                 <span className="pb-1 text-sm text-muted-foreground">
-                                    Incl. VAT · Shipping at checkout
+                                    Incl. VAT · Delivery arranged after checkout
                                 </span>
                             </div>
 
@@ -183,6 +258,7 @@ export default async function ProductPage({
                                     price={data.price}
                                     price_id={productKey}
                                     slug={data.slug}
+                                    variants={data.variants}
                                 />
                                 <div className="mt-4">
                                     <CheckoutNow
@@ -192,6 +268,7 @@ export default async function ProductPage({
                                         name={data.name}
                                         price={data.price}
                                         price_id={productKey}
+                                        variants={data.variants}
                                     />
                                 </div>
                             </div>
@@ -205,7 +282,7 @@ export default async function ProductPage({
                                         Shipping &amp; delivery
                                     </AccordionTrigger>
                                     <AccordionContent className="text-muted-foreground">
-                                        Delivery within Accra in 2-4 days, nationwide in 4-6 days. Shipping fee is calculated at checkout based on location.
+                                        Delivery within Accra in 2-4 days, nationwide in 4-6 days. We confirm your delivery fee by WhatsApp after checkout. See <Link href="/delivery" className="font-medium text-primary hover:underline">Shipping &amp; delivery</Link> for details.
                                     </AccordionContent>
                                 </AccordionItem>
                                 <AccordionItem value="returns" className="border-border">
@@ -213,7 +290,7 @@ export default async function ProductPage({
                                         Returns &amp; exchanges
                                     </AccordionTrigger>
                                     <AccordionContent className="text-muted-foreground">
-                                        Unworn items with tags can be returned within 7 days. Contact us on WhatsApp to start a return.
+                                        Unworn items with tags can be returned within 7 days. Contact us on WhatsApp to start a return. Read our <Link href="/returns" className="font-medium text-primary hover:underline">returns policy</Link>.
                                     </AccordionContent>
                                 </AccordionItem>
                             </Accordion>
@@ -224,6 +301,21 @@ export default async function ProductPage({
                 <Card id="reviews" className="mt-12 scroll-mt-24 p-6 sm:p-8">
                     <ReviewSection productId={productKey} />
                 </Card>
+
+                {related.length > 0 && (
+                    <section className="mt-12">
+                        <h2 className="font-serif text-2xl font-semibold tracking-tight text-foreground">
+                            You might also like
+                        </h2>
+                        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-4 xl:gap-x-8">
+                            {related.map((item: any) => (
+                                <ProductCard key={item._id} product={item} />
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                <RecentlyViewed />
             </div>
         </div>
     );
