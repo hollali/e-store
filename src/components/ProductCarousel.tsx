@@ -12,9 +12,13 @@ export default function ProductCarousel({ products }: { products: simplifiedProd
     const el = scrollerRef.current;
     if (!el || products.length === 0) return;
 
+    let step = 0;
     let oneSet = 0;
     const measure = () => {
-      oneSet = el.scrollWidth / 3;
+      const cards = el.querySelectorAll<HTMLElement>("[data-carousel-card]");
+      if (cards.length < 2) return;
+      step = cards[1].offsetLeft - cards[0].offsetLeft;
+      oneSet = step * products.length;
       el.scrollLeft = oneSet;
     };
     measure();
@@ -23,11 +27,11 @@ export default function ProductCarousel({ products }: { products: simplifiedProd
     observer.observe(el);
 
     const interval = setInterval(() => {
-      if (!oneSet) return;
-      if (el.scrollLeft >= oneSet * 2 - 10) {
-        el.scrollLeft = oneSet;
+      if (!step || !oneSet) return;
+      if (el.scrollLeft >= oneSet * 2 - 1) {
+        el.scrollTo({ left: el.scrollLeft - oneSet, behavior: "auto" });
       }
-      el.scrollBy({ left: el.clientWidth * 0.8, behavior: "smooth" });
+      el.scrollBy({ left: step, behavior: "smooth" });
     }, 3000);
 
     return () => {
@@ -45,8 +49,9 @@ export default function ProductCarousel({ products }: { products: simplifiedProd
       >
         {items.map((product, i) => (
           <div
+            data-carousel-card
             key={`${product._id}-${i}`}
-            className="snap-start shrink-0 w-1/2 sm:w-1/3 lg:w-1/4"
+            className="w-[calc((100%-1rem)/2)] sm:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)] snap-start shrink-0"
           >
             <ProductCard product={product} />
           </div>
